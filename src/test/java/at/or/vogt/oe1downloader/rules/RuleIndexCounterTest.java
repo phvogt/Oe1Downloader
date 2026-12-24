@@ -21,8 +21,8 @@ class RuleIndexCounterTest {
 
         final String methodname = "testGetNextIndex(): ";
 
-        final RuleVO rule1 = new RuleVO("1", "a", "", 10, "");
-        final RuleVO rule2 = new RuleVO("2", "a", "", 20, "");
+        final RuleVO rule1 = new RuleVO("1", "a", "", 10, "postfix1");
+        final RuleVO rule2 = new RuleVO("2", "a", "", 20, "postfix2");
 
         final RuleIndexCounter dut = new RuleIndexCounter();
         final int rule11 = dut.getNextIndex(rule1);

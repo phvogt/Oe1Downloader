@@ -36,4 +36,31 @@ class CliOptionTest {
         Assertions.assertEquals(dut.getDescription(), helpOption.getDescription());
     }
 
+    /**
+     * Tests the accessors of both options.
+     */
+    @Test
+    void testAccessors() {
+
+        Assertions.assertEquals("h", CliOption.HELP.getOptionName());
+        Assertions.assertFalse(CliOption.HELP.isHasArguments());
+        Assertions.assertEquals("shows help", CliOption.HELP.getDescription());
+
+        Assertions.assertEquals("d", CliOption.TARGET_DIR.getOptionName());
+        Assertions.assertTrue(CliOption.TARGET_DIR.isHasArguments());
+        Assertions.assertEquals("target directory to store the downloaded files in", CliOption.TARGET_DIR.getDescription());
+    }
+
+    /**
+     * Tests {@link CliOption#getOptions()}.
+     */
+    @Test
+    void testGetOptionsContainsAllOptions() {
+
+        final org.apache.commons.cli.Options options = CliOption.getOptions();
+        Assertions.assertTrue(options.hasOption("h"));
+        Assertions.assertTrue(options.hasOption("d"));
+        Assertions.assertEquals(2, options.getOptions().size());
+    }
+
 }

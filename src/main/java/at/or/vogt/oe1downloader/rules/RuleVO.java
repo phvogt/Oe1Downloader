@@ -26,6 +26,12 @@ public class RuleVO {
      */
     public RuleVO(final String name, final String title, final String time, final int mp3StartIndex,
             final String mp3Postfix) {
+        if (mp3StartIndex < 0) {
+            throw new IllegalArgumentException("mp3StartIndex must not be negative: " + mp3StartIndex);
+        }
+        if (mp3Postfix == null || mp3Postfix.isBlank()) {
+            throw new IllegalArgumentException("mp3Postfix must not be blank");
+        }
         this.name = name;
         this.title = title;
         this.time = time;

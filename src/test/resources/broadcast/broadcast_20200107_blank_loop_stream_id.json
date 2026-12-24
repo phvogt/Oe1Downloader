@@ -1,0 +1,19 @@
+{
+        "href": "https://audioapi.orf.at/oe1/api/json/4.0/broadcast/583255/20200104",
+        "station": "oe1",
+        "entity": "Broadcast",
+        "id": 92681,
+        "streams": [
+                {
+                        "alias": "7DaysSat10",
+                        "title": null,
+                        "loopStreamId": "  ",
+                        "start": 1578124500000,
+                        "startISO": "2020-01-04T08:55:00+01:00",
+                        "startOffset": -3600000,
+                        "end": 1578124789000,
+                        "endISO": "2020-01-04T08:59:49+01:00",
+                        "endOffset": -3600000
+                }
+        ]
+}

@@ -1,6 +1,7 @@
 package at.or.vogt.oe1downloader;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.apache.commons.cli.ParseException;
@@ -10,14 +11,15 @@ import org.slf4j.LoggerFactory;
 
 import at.or.vogt.oe1downloader.cli.CliOption;
 import at.or.vogt.oe1downloader.cli.CommandLineParser;
-import at.or.vogt.oe1downloader.config.Configuration;
-import at.or.vogt.oe1downloader.config.ConfigurationParameter;
+import at.or.vogt.oe1downloader.config.AppConfig;
+import at.or.vogt.oe1downloader.config.AppConfigLoader;
 import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.HttpClientFactory;
 import at.or.vogt.oe1downloader.download.RecordVO;
 import at.or.vogt.oe1downloader.json.JsonGetter;
-import at.or.vogt.oe1downloader.json.bean.Program;
+import at.or.vogt.oe1downloader.json.bean.ProgramDay;
 import at.or.vogt.oe1downloader.rules.RuleIndexCounter;
+import at.or.vogt.oe1downloader.rules.RuleSetLoader;
 import at.or.vogt.oe1downloader.rules.RulesVO;
 import ch.qos.logback.classic.ClassicConstants;
 
@@ -39,20 +41,22 @@ public class Main {
     /**
      * Main method.
      * @param args arguments
-     * @throws Exception if an error occurs
      */
-    public static void main(final String[] args) throws Exception {
+    public static void main(final String[] args) {
 
         final Main main = new Main();
         try {
             final CommandLineParser cmd = main.processCommandline(args);
             main.doRun(cmd);
         } catch (final SystemExitException e) {
-            if (e.getExitCode() == 0) {
-                System.exit(e.getExitCode());
+            if (e.getExitCode() != 0) {
+                LOGGER.error(e.getMessage(), e);
             }
-            LOGGER.error(e.getMessage(), e);
             System.exit(e.getExitCode());
+        } catch (final Oe1Exception e) {
+            LOGGER.error(e.getMessage(), e);
+            EVENTLOGGER.error(e.getMessage());
+            System.exit(1);
         }
 
     }
@@ -60,14 +64,18 @@ public class Main {
     /**
      * Run the program.
      * @param cmd command line
+     * @throws Oe1Exception if configuration or rules cannot be loaded
      */
-    private void doRun(final CommandLineParser cmd) {
+    private void doRun(final CommandLineParser cmd) throws Oe1Exception {
 
-        final DownloadService downloadService = getDownloadService();
-        final String jsonBroadcastsUrl = getJsonBroadcastsUrl();
-        final String targetDirectory = getTargetDirectory(cmd.getTargetDirectory());
+        // Load the configuration once; every component gets the same
+        // immutable instance by constructor injection.
+        final AppConfig config = AppConfigLoader.load();
+        final DownloadService downloadService = getDownloadService(config);
+        final String jsonBroadcastsUrl = config.jsonUrl().toString();
+        final Path targetDirectory = getTargetDirectory(cmd.getTargetDirectory(), config);
 
-        doDownloads(downloadService, jsonBroadcastsUrl, targetDirectory);
+        doDownloads(downloadService, jsonBroadcastsUrl, targetDirectory, config);
     }
 
     /**
@@ -121,73 +129,60 @@ public class Main {
      * @param downloadService   download service to use
      * @param jsonBroadcastsUrl broadcasts URL for JSON
      * @param targetDirectory   target directory for MP3s
+     * @param config            application configuration
+     * @throws Oe1Exception if the program JSON cannot be fetched or the rules
+     *                      cannot be loaded
      */
     public void doDownloads(final DownloadService downloadService, final String jsonBroadcastsUrl,
-            final String targetDirectory) {
+            final Path targetDirectory, final AppConfig config) throws Oe1Exception {
 
         final String methodname = "run(): ";
         LOGGER.info(methodname);
 
+        EVENTLOGGER.info("starting");
+
+        final JsonGetter jsonGetter = new JsonGetter(downloadService, config);
+
+        final List<ProgramDay> programs = jsonGetter.getProgram(jsonBroadcastsUrl);
+
+        // determine which records to download
+        final RulesVO rules = RuleSetLoader.load(AppConfigLoader.DEFAULT_CONFIG_FILE);
+        final RuleIndexCounter counter = new RuleIndexCounter();
+        final List<RecordVO> records = rules.checkForRecords(programs, counter);
+
+        // download the records
         try {
-
-            EVENTLOGGER.info("starting");
-
-            final JsonGetter jsonGetter = new JsonGetter(downloadService);
-
-            final List<Program> programs = jsonGetter.getProgram(jsonBroadcastsUrl);
-            if (programs == null) {
-                EVENTLOGGER.warn("didn't find a program to download");
-                return;
-            }
-
-            // determine which records to download
-            final RulesVO rules = RulesVO.getRulesVO();
-            final RuleIndexCounter counter = new RuleIndexCounter();
-            final List<RecordVO> records = rules.checkForRecords(programs, counter);
-
-            // download the records
             downloadService.downloadRecords(targetDirectory, records);
-
-            EVENTLOGGER.info("end");
-
-        } catch (final Exception e) {
-            final String message = "error";
-            LOGGER.error(message, e);
-            EVENTLOGGER.error(message);
+        } catch (final IOException e) {
+            throw new Oe1Exception("error downloading records to " + targetDirectory, e);
         }
+
+        EVENTLOGGER.info("end");
 
     }
 
     /**
      * Get the download service.
+     * @param config application configuration
      * @return DownloadService
      */
-    DownloadService getDownloadService() {
-        return new DownloadService(new HttpClientFactory());
-    }
-
-    /**
-     * Gets the JSON broadcast URL to use.
-     * @return JSON broadcast URL
-     */
-    String getJsonBroadcastsUrl() {
-        final Configuration config = Configuration.getConfiguration();
-        return config.getProperty(ConfigurationParameter.JSON_BROADCASTS_URL);
+    DownloadService getDownloadService(final AppConfig config) {
+        return new DownloadService(new HttpClientFactory(), config);
     }
 
     /**
      * Gets the target directory for the MP3s.
      * @param cliTargetDirectory target directory from the command line
+     * @param config             application configuration
      * @return target directory
      */
-    String getTargetDirectory(final String cliTargetDirectory) {
+    Path getTargetDirectory(final String cliTargetDirectory, final AppConfig config) {
 
         if (cliTargetDirectory != null) {
-            return cliTargetDirectory;
+            return Path.of(cliTargetDirectory);
         }
 
-        final Configuration config = Configuration.getConfiguration();
-        return config.getProperty(ConfigurationParameter.TARGET_DIRECTORY);
+        return config.targetDir();
 
     }
 

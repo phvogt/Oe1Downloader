@@ -1,22 +1,21 @@
 package at.or.vogt.oe1downloader.json;
 
-import java.io.File;
-import java.io.FileWriter;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Objects;
 
-import org.apache.commons.io.FilenameUtils;
-import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import at.or.vogt.oe1downloader.EventLogger;
-import at.or.vogt.oe1downloader.config.Configuration;
-import at.or.vogt.oe1downloader.config.ConfigurationParameter;
+import at.or.vogt.oe1downloader.Oe1Exception;
+import at.or.vogt.oe1downloader.config.AppConfig;
 import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.StringDownloadHandler;
-import at.or.vogt.oe1downloader.json.bean.Broadcast;
-import at.or.vogt.oe1downloader.json.bean.Program;
+import at.or.vogt.oe1downloader.json.bean.BroadcastSummary;
+import at.or.vogt.oe1downloader.json.bean.ProgramDay;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -35,79 +34,66 @@ public class JsonGetter {
     /** service to download. */
     private final DownloadService downloadService;
 
+    /** application configuration, injected once at construction. */
+    private final AppConfig config;
+
     /**
      * Constructor.
      * @param downloadService service to download JSONs
+     * @param config          application configuration
      */
-    public JsonGetter(final DownloadService downloadService) {
-        this.downloadService = downloadService;
+    public JsonGetter(final DownloadService downloadService, final AppConfig config) {
+        this.downloadService = Objects.requireNonNull(downloadService, "downloadService");
+        this.config = Objects.requireNonNull(config, "config");
     }
 
     /**
-     * Get the {@link Program} from URL.
+     * Get the {@link ProgramDay} from URL.
      * @param url url to load JSON from
-     * @return list of {@link Program}
+     * @return list of {@link ProgramDay}
+     * @throws Oe1Exception if the download fails or the JSON cannot be parsed
      */
-    public List<Program> getProgram(final String url) {
+    public List<ProgramDay> getProgram(final String url) throws Oe1Exception {
 
         final StringDownloadHandler handler = new StringDownloadHandler();
-        final boolean successfulDownload = downloadService.download(url, handler);
-        if (!successfulDownload) {
-            EVENTLOGGER.error("could not download the url " + url);
-            return null;
+        if (!downloadService.download(url, handler)) {
+            throw new Oe1Exception("could not download the url " + url);
         }
 
         final String json = handler.getResult();
         dumpJson(json, "program.json");
-        try {
-            final TypeReference<List<Program>> trList = new TypeReference<>() {
-            };
-            final List<Program> program = parseJson(json, trList);
-            return program;
-
-        } catch (final Oe1JsonParseException e) {
-            final String message = "error parsing " + url + " ignoring!";
-            logger.error(message, e);
-            EVENTLOGGER.error(message, e);
-            return null;
-        }
+        final TypeReference<List<ProgramDay>> trList = new TypeReference<>() {
+        };
+        return parseJson(json, trList);
     }
 
     /**
-     * Get {@link Broadcast} from URL.
+     * Get {@link BroadcastSummary} from URL.
      * @param url url to load JSON from
-     * @return {@link Broadcast}
+     * @return {@link BroadcastSummary}
+     * @throws Oe1Exception if the download fails or the JSON cannot be parsed
      */
-    public Broadcast getBroadcast(final String url) {
+    public BroadcastSummary getBroadcast(final String url) throws Oe1Exception {
 
         final StringDownloadHandler handler = new StringDownloadHandler();
-        final boolean successfulDownload = downloadService.download(url, handler);
-        if (!successfulDownload) {
-            EVENTLOGGER.error("could not download the url {}", url);
-            return null;
+        if (!downloadService.download(url, handler)) {
+            throw new Oe1Exception("could not download the url " + url);
         }
 
         final String json = handler.getResult();
         dumpJson(json, url);
-        try {
-            final TypeReference<Broadcast> tr = new TypeReference<>() {
-            };
-            final Broadcast broadcast = parseJson(json, tr);
-            return broadcast;
-
-        } catch (final Oe1JsonParseException e) {
-            final String message = "error parsing " + url + " ignoring!";
-            logger.error(message, e);
-            EVENTLOGGER.error(message, e);
-            return null;
-        }
+        final TypeReference<BroadcastSummary> tr = new TypeReference<>() {
+        };
+        return parseJson(json, tr);
     }
 
     /**
      * Parses the JSON.
+     * @param <T>  type to parse into
      * @param json json to parse
+     * @param tr   type reference
      * @return JSON
-     * @throws Exception if parsing fails
+     * @throws Oe1JsonParseException if parsing fails
      */
     <T> T parseJson(final String json, final TypeReference<T> tr) throws Oe1JsonParseException {
 
@@ -126,28 +112,19 @@ public class JsonGetter {
      * @param filename name of file to dump to
      */
     void dumpJson(final String json, final String filename) {
+        final Path dumpJsonDir = config.dumpJsonDir();
+        if (dumpJsonDir == null) {
+            return;
+        }
         try {
-
-            // dump JSON to the provided location
-            final Configuration config = Configuration.getConfiguration();
-            final String dumpJsonLocation = config.getProperty(ConfigurationParameter.DUMP_JSON_LOCATION);
-            if (StringUtils.isNotBlank(dumpJsonLocation)) {
-
-                final ObjectMapper mapper = new ObjectMapper();
-                final Object jsonObject = mapper.readValue(json, Object.class);
-                final String jsonPretty = new ObjectMapper()
-                        .writerWithDefaultPrettyPrinter()
-                        .writeValueAsString(jsonObject);
-                final File dumpFile = new File(dumpJsonLocation + escapeFilename(filename));
-                final String dumpFilePath = FilenameUtils.getPath(dumpJsonLocation);
-                if (dumpFilePath != null && !"".equals(dumpFilePath)) {
-                    new File(dumpFilePath).mkdirs();
-                }
-                try (final FileWriter fw = new FileWriter(dumpFile, false)) {
-                    fw.write(jsonPretty);
-                    fw.flush();
-                }
-            }
+            final ObjectMapper mapper = new ObjectMapper();
+            final Object jsonObject = mapper.readValue(json, Object.class);
+            final String jsonPretty = new ObjectMapper()
+                    .writerWithDefaultPrettyPrinter()
+                    .writeValueAsString(jsonObject);
+            final Path dumpFile = dumpJsonDir.resolve(escapeFilename(filename));
+            Files.createDirectories(dumpJsonDir);
+            Files.writeString(dumpFile, jsonPretty);
         } catch (final Throwable e) {
             logger.error("error occurred. filename = " + filename, e);
         }
@@ -164,8 +141,8 @@ public class JsonGetter {
             final URI uri = URI.create(filename);
             final String path = uri.getPath();
             result = path.replaceAll("\\/", "_");
-        } finally {
-
+        } catch (final IllegalArgumentException e) {
+            // not a URI: keep the original file name
         }
 
         return result;

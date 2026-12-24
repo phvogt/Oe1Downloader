@@ -3,21 +3,23 @@ package at.or.vogt.oe1downloader;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileNotFoundException;
+import java.nio.file.Path;
 import java.util.Collection;
 
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import at.or.vogt.oe1downloader.cli.CommandLineParser;
-import at.or.vogt.oe1downloader.config.Configuration;
+import at.or.vogt.oe1downloader.config.AppConfig;
+import at.or.vogt.oe1downloader.config.TestConfig;
 import at.or.vogt.oe1downloader.download.DownloadHandler;
 import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.HttpClientFactory;
+import at.or.vogt.oe1downloader.download.RecordVO;
 
 /**
  * Test for {@link at.or.vogt.oe1downloader.Main}.
@@ -27,25 +29,20 @@ class MainTest {
     /** Logger. */
     private final Logger logger = LoggerFactory.getLogger(MainTest.class);
 
-    @BeforeEach
-    public void before() {
-        Configuration.setConfigFilename(TestParameters.TEST_CONFIG_FILENAME);
-    }
-
     /**
      * Tests
-     * {@link at.or.vogt.oe1downloader.Main#doDownloads(DownloadService, String, String)}
+     * {@link at.or.vogt.oe1downloader.Main#doDownloads(DownloadService, String, String, AppConfig)}
      * .
      */
     @Test
     @Disabled("jsonGetter works with current date")
-    void testDoDownloads() {
+    void testDoDownloads() throws Oe1Exception {
 
         final String methodname = "testDoDownloads(): ";
         logger.info("{}start", methodname);
 
         final Main dut = new Main();
-        final DownloadService downloadService = new DownloadService(new HttpClientFactory()) {
+        final DownloadService downloadService = new DownloadService(new HttpClientFactory(), TestConfig.testConfig()) {
 
             /**
              * {@inheritDoc}
@@ -86,68 +83,106 @@ class MainTest {
         if (expectedFile.exists()) {
             expectedFile.delete();
         }
-        dut.doDownloads(downloadService, "src/test/resources/tag/", FileUtils.getTempDirectoryPath());
+        dut.doDownloads(downloadService, "src/test/resources/tag/", Path.of(FileUtils.getTempDirectoryPath()),
+                TestConfig.testConfig());
         Assertions.assertTrue(expectedFile.exists());
     }
 
     /**
-     * Tests {@link at.or.vogt.oe1downloader.Main#getDownloadService()}.
+     * Tests {@link at.or.vogt.oe1downloader.Main#getDownloadService(AppConfig)}.
      */
     @Test
-    void testGetDownloadService() {
+    void testGetDownloadService() throws Oe1Exception {
 
         final String methodname = "testGetDownloadService(): ";
         logger.info("{}start", methodname);
 
         final Main dut = new Main();
 
-        final DownloadService downloadService = dut.getDownloadService();
+        final DownloadService downloadService = dut.getDownloadService(TestConfig.testConfig());
         Assertions.assertNotNull(downloadService);
         logger.info("{}downloadService = {}", methodname, downloadService);
     }
 
     /**
-     * Tests {@link at.or.vogt.oe1downloader.Main#getJsonBroadcastsUrl()}.
+     * Tests {@link at.or.vogt.oe1downloader.Main#getTargetDirectory(String, AppConfig)}.
      */
     @Test
-    void testGetJsonBroadcastsUrl() {
-
-        final String methodname = "testGetJsonBroadcastsUrl(): ";
-        logger.info("{}start", methodname);
-
-        final Main dut = new Main();
-
-        final String jsonBroadcastsUrl = dut.getJsonBroadcastsUrl();
-        Assertions.assertNotNull(jsonBroadcastsUrl);
-        logger.info("{}jsonBroadcastsUrl = {}", methodname, jsonBroadcastsUrl);
-
-    }
-
-    /**
-     * Tests {@link at.or.vogt.oe1downloader.Main#getTargetDirectory(String)}.
-     */
-    @Test
-    void testGetTargetDirectory() {
+    void testGetTargetDirectory() throws Oe1Exception {
 
         final String methodname = "testGetter(): ";
         logger.info("{}start", methodname);
 
         final Main dut = new Main();
+        final AppConfig config = TestConfig.testConfig();
 
-        final String targetDirectory = dut.getTargetDirectory(null);
+        final Path targetDirectory = dut.getTargetDirectory(null, config);
         Assertions.assertNotNull(targetDirectory);
         logger.info("{}targetDirectory = {}", methodname, targetDirectory);
-        Assertions.assertEquals("./150826", targetDirectory);
+        Assertions.assertEquals(Path.of("./150826"), targetDirectory);
 
-        final String targetDirectory2 = dut.getTargetDirectory("testdir");
+        final Path targetDirectory2 = dut.getTargetDirectory("testdir", config);
         Assertions.assertNotNull(targetDirectory2);
         logger.info("{}targetDirectory2 = {}", methodname, targetDirectory2);
-        Assertions.assertEquals("testdir", targetDirectory2);
+        Assertions.assertEquals(Path.of("testdir"), targetDirectory2);
 
     }
 
     /**
-     * Tests {@link at.or.vogt.oe1downloader.Main#showUsage(String)}.
+     * Tests that {@link Main#doDownloads(DownloadService, String, Path, AppConfig)}
+     * propagates an {@link Oe1Exception} when the program JSON cannot be fetched.
+     */
+    @Test
+    void testDoDownloadsProgramDownloadFailureThrows() throws Oe1Exception {
+
+        final Main dut = new Main();
+        final DownloadService downloadService = new DownloadService(new HttpClientFactory(), TestConfig.testConfig()) {
+            @Override
+            public boolean download(final String url, final DownloadHandler handler) {
+                return false;
+            }
+        };
+
+        final Oe1Exception exception = Assertions.assertThrows(Oe1Exception.class, () -> dut.doDownloads(
+                downloadService, "http://example.test/program.json", Path.of("./mp3s"), TestConfig.testConfig()));
+        Assertions.assertTrue(exception.getMessage().contains("could not download the url"));
+    }
+
+    /**
+     * Tests that {@link Main#doDownloads(DownloadService, String, Path, AppConfig)}
+     * wraps an {@link java.io.IOException} from {@code downloadRecords} in an
+     * {@link Oe1Exception}.
+     */
+    @Test
+    void testDoDownloadsDownloadRecordsIOExceptionWrapped() throws Oe1Exception {
+
+        final Main dut = new Main();
+        final DownloadService downloadService = new DownloadService(new HttpClientFactory(), TestConfig.testConfig()) {
+            @Override
+            public boolean download(final String url, final DownloadHandler handler) {
+                try {
+                    handler.handleDownload(new FileInputStream("src/test/resources/program/program_none.json"));
+                    return handler.successful();
+                } catch (final FileNotFoundException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            public void downloadRecords(final Path targetDirectory, final java.util.List<RecordVO> records)
+                    throws java.io.IOException {
+                throw new java.io.IOException("disk full");
+            }
+        };
+
+        final Oe1Exception exception = Assertions.assertThrows(Oe1Exception.class, () -> dut.doDownloads(
+                downloadService, "http://example.test/program.json", Path.of("./mp3s"), TestConfig.testConfig()));
+        Assertions.assertTrue(exception.getMessage().contains("error downloading records to"));
+        Assertions.assertInstanceOf(java.io.IOException.class, exception.getCause());
+    }
+
+    /**
+     * Tests {@link Main#showUsage(String)}.
      */
     @Test
     void testShowUsage() {

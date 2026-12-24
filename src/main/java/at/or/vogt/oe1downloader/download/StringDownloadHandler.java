@@ -34,6 +34,15 @@ public class StringDownloadHandler implements DownloadHandler {
     }
 
     /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void reset() {
+        result.setLength(0);
+        successful = false;
+    }
+
+    /**
      * Gets the result as String.
      * @return String with result
      */

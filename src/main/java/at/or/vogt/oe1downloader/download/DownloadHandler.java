@@ -11,7 +11,7 @@ public interface DownloadHandler {
      * Content length reported by server.
      * @param length the length reported by the server
      */
-    void setContentLength(final long length);
+    void setContentLength(long length);
 
     /**
      * Get the content length reported by the server.
@@ -23,13 +23,21 @@ public interface DownloadHandler {
      * Handle the download.
      * @param input input stream with content
      */
-    void handleDownload(final InputStream input);
+    void handleDownload(InputStream input);
 
     /**
      * Returns the number of bytes downloaded.
      * @return number of bytes downloaded
      */
     long getBytesDownloaded();
+
+    /**
+     * Discards any partially downloaded content, e.g. because the server ignored a
+     * {@code Range} request and is sending the whole file again. The default
+     * implementation does nothing.
+     */
+    default void reset() {
+    }
 
     /**
      * Check if download was successful.

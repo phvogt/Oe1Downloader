@@ -1,27 +1,29 @@
 package at.or.vogt.oe1downloader.rules;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 import java.util.Set;
 
 import org.junit.jupiter.api.Assertions;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import at.or.vogt.oe1downloader.TestParameters;
-import at.or.vogt.oe1downloader.config.Configuration;
-import at.or.vogt.oe1downloader.config.ConfigurationHelper;
-import at.or.vogt.oe1downloader.config.ConfigurationParameter;
+import at.or.vogt.oe1downloader.Oe1Exception;
+import at.or.vogt.oe1downloader.config.AppConfig;
+import at.or.vogt.oe1downloader.config.TestConfig;
 import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.FileDownloadService;
 import at.or.vogt.oe1downloader.download.HttpClientFactory;
 import at.or.vogt.oe1downloader.download.RecordVO;
 import at.or.vogt.oe1downloader.json.JsonGetter;
-import at.or.vogt.oe1downloader.json.bean.Program;
+import at.or.vogt.oe1downloader.json.bean.ProgramDay;
 import at.or.vogt.oe1downloader.json.bean.Show;
 
 /**
@@ -32,23 +34,14 @@ class RulesVOTest {
     /** Logger. */
     private final Logger logger = LoggerFactory.getLogger(RulesVOTest.class);
 
-    @BeforeEach
-    public void before() {
-        Configuration.setConfigFilename(TestParameters.TEST_CONFIG_FILENAME);
-    }
-
     /**
      * Tests the rules.
      */
     @Test
-    void testRules() {
+    void testRules() throws Oe1Exception {
 
-        final Configuration config = ConfigurationHelper.getTestConfiguration();
-
-        final Map<String, String> parsedRules = config.getPropertyMap(ConfigurationParameter.RULES);
-
-        final RulesVO dut = new RulesVO();
-        final Map<String, Map<String, String>> rules = dut.parseMap(parsedRules);
+        final Map<String, Map<String, String>> rules = RuleSetLoader
+                .parseMap(RuleSetLoader.propertyMap(loadTestProperties(), RuleSetLoader.RULES_PREFIX));
         Assertions.assertNotNull(rules);
 
         final String methodname = "logRules(): ";
@@ -77,18 +70,18 @@ class RulesVOTest {
      * Tests the Matching
      */
     @Test
-    void testMatching() {
+    void testMatching() throws Oe1Exception {
 
         final String methodname = "testMatching(): ";
 
-        final DownloadService downloadService = new FileDownloadService(new HttpClientFactory());
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService downloadService = new FileDownloadService(new HttpClientFactory(), config);
 
-        final JsonGetter jsonGetter = new JsonGetter(downloadService);
+        final JsonGetter jsonGetter = new JsonGetter(downloadService, config);
 
-        final List<Program> programs = jsonGetter.getProgram("src/test/resources/program/program_20200106.json");
+        final List<ProgramDay> programs = jsonGetter.getProgram("src/test/resources/program/program_20200106.json");
 
-        final RulesVO dut = new RulesVO();
-        dut.loadRules();
+        final RulesVO dut = RuleSetLoader.load(TestConfig.TEST_CONFIG_FILE);
         final RuleIndexCounter counter = new RuleIndexCounter();
         final List<RecordVO> records = dut.checkForRecords(programs, counter);
         for (final RecordVO recordVO : records) {
@@ -127,24 +120,73 @@ class RulesVOTest {
     }
 
     @Test
-    void testCheckForRecordsDayRuleIndexCounterNoBroadcasts() {
+    void testCheckForRecordsDayRuleIndexCounterNoBroadcasts() throws Oe1Exception {
 
         final String methodname = "testCheckForRecordsDayRuleIndexCounterNoBroadcasts(): ";
         logger.info(methodname);
 
-        final DownloadService downloadService = new FileDownloadService(new HttpClientFactory());
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService downloadService = new FileDownloadService(new HttpClientFactory(), config);
 
-        final JsonGetter jsonGetter = new JsonGetter(downloadService);
+        final JsonGetter jsonGetter = new JsonGetter(downloadService, config);
 
-        final List<Program> programs = jsonGetter.getProgram("src/test/resources/program/program_none.json");
+        final List<ProgramDay> programs = jsonGetter.getProgram("src/test/resources/program/program_none.json");
 
-        final RulesVO dut = new RulesVO();
-        dut.loadRules();
+        final RulesVO dut = RuleSetLoader.load(TestConfig.TEST_CONFIG_FILE);
         final RuleIndexCounter counter = new RuleIndexCounter();
         final List<RecordVO> records = dut.checkForRecords(programs, counter);
         Assertions.assertNotNull(records);
         Assertions.assertEquals(0, records.size());
 
+    }
+
+    /**
+     * Tests that {@link RulesVO#matches(RuleVO, Show)} is null-safe for a show
+     * without title, program title or nice time.
+     */
+    @Test
+    void testMatchesNullSafe() {
+
+        final LocalDateTime now = LocalDateTime.now();
+        final RuleVO rule = new RuleVO("name", "title", "12:00", 60, "mp3postfix");
+        final Show show = new Show(15, "href", null, null, "day", null, now, now, now, now, null);
+        Assertions.assertFalse(RulesVO.matches(rule, show));
+
+        final RuleVO untimedRule = new RuleVO("name", "", "", 60, "mp3postfix");
+        Assertions.assertTrue(RulesVO.matches(untimedRule, show));
+    }
+
+    /**
+     * Tests that a {@link ProgramDay} without broadcasts yields no records.
+     */
+    @Test
+    void testCheckForRecordsNullBroadcasts() {
+
+        final RulesVO dut = new RulesVO(List.of(new RuleVO("01", "title", "", 0, "postfix")));
+        final List<RecordVO> records = dut.checkForRecords(new ProgramDay(20191230L, null), new RuleIndexCounter());
+        Assertions.assertTrue(records.isEmpty());
+    }
+
+    /**
+     * Tests that a {@link ProgramDay} with a null broadcast entry is skipped.
+     */
+    @Test
+    void testCheckForRecordsSkipsNullBroadcast() {
+
+        final RulesVO dut = new RulesVO(List.of(new RuleVO("01", "title", "", 0, "postfix")));
+        final List<RecordVO> records = dut.checkForRecords(
+                new ProgramDay(20191230L, java.util.Collections.singletonList(null)), new RuleIndexCounter());
+        Assertions.assertTrue(records.isEmpty());
+    }
+
+    private static Properties loadTestProperties() {
+        try (final InputStream in = Files.newInputStream(TestConfig.TEST_CONFIG_FILE)) {
+            final Properties properties = new Properties();
+            properties.load(in);
+            return properties;
+        } catch (final IOException e) {
+            throw new RuntimeException(e);
+        }
     }
 
 }

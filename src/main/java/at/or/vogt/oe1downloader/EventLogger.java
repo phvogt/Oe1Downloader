@@ -6,7 +6,7 @@ import org.slf4j.LoggerFactory;
 /**
  * Logs events.
  */
-public class EventLogger {
+public final class EventLogger {
 
     /** Logger. */
     private static final Logger EVENTLOGGER = LoggerFactory.getLogger("eventlogger");

@@ -8,7 +8,9 @@
   <property name="localeCountry" value="US" />
   <property name="localeLanguage" value="en" />
   <property name="charset" value="UTF-8" />
+  <module name="SuppressWarningsFilter" />
   <module name="TreeWalker">
+    <module name="SuppressWarningsHolder" />
     <module name="JavadocMethod"/>
     <module name="JavadocType" />
     <module name="JavadocVariable" />

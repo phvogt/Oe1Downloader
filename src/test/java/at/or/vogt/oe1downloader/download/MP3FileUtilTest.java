@@ -25,7 +25,8 @@ class MP3FileUtilTest {
         final RecordVO recordVO = new RecordVO("20170429", "Pasticcio but now it is very long and with $#%",
                 "Mit den Händen kann ich es auch",
                 "<p>mit Irene Suchy. \"An die Künstler, Dichter und Musiker. Damit wir uns nicht vor dem Firmament zu schämen haben, müssen wir uns endlich aufmachen und mithelfen, dass eine gerechte Ordnung in Staat und Gesellschaft eingesetzt werde.\" <br/>(Ludwig Meidner, 1919).</p>",
-                DateParser.parseISO("2017-04-29T08:15:00+02:00"), "41", "matrix", "http://oe1.orf.at/pasticcio");
+                DateParser.parseISO("2017-04-29T08:15:00+02:00").orElseThrow(), "41", "matrix",
+                "http://oe1.orf.at/pasticcio");
         final File tmpMp3File = createTmpMp3("test.mp3");
         logger.info("{}tmpMp3File = {}", methodname, tmpMp3File);
 
@@ -45,7 +46,8 @@ class MP3FileUtilTest {
         final RecordVO recordVO = new RecordVO("20170429", "Pasticcio but now it is very long and with $#%",
                 "Mit den Händen kann ich es auch",
                 "<p>mit Irene Suchy. \"An die Künstler, Dichter und Musiker. Damit wir uns nicht vor dem Firmament zu schämen haben, müssen wir uns endlich aufmachen und mithelfen, dass eine gerechte Ordnung in Staat und Gesellschaft eingesetzt werde.\" <br/>(Ludwig Meidner, 1919).</p>",
-                DateParser.parseISO("2017-04-29T08:15:00+02:00"), "41", "matrix", "http://oe1.orf.at/pasticcio");
+                DateParser.parseISO("2017-04-29T08:15:00+02:00").orElseThrow(), "41", "matrix",
+                "http://oe1.orf.at/pasticcio");
         final File tmpMp3File = createTmpMp3("test.mp3");
         logger.info("{}tmpMp3File = {}", methodname, tmpMp3File);
 

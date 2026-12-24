@@ -50,4 +50,34 @@ class StringDownloadHandlerTest {
         Assertions.assertEquals("java.io.IOException: test", exception.getMessage());
     }
 
+    /**
+     * Test for {@link StringDownloadHandler#reset()}.
+     */
+    @Test
+    void testResetClearsResultAndSuccessFlag() {
+
+        final StringDownloadHandler dut = new StringDownloadHandler();
+        dut.handleDownload(IOUtils.toInputStream("test", Charset.defaultCharset()));
+        Assertions.assertTrue(dut.successful());
+        Assertions.assertEquals(4L, dut.getBytesDownloaded());
+
+        dut.reset();
+        Assertions.assertFalse(dut.successful());
+        Assertions.assertEquals("", dut.getResult());
+        Assertions.assertEquals(0L, dut.getBytesDownloaded());
+    }
+
+    /**
+     * Test for {@link StringDownloadHandler#getContentLength()} and
+     * {@link StringDownloadHandler#setContentLength(long)}.
+     */
+    @Test
+    void testContentLengthRoundTrip() {
+
+        final StringDownloadHandler dut = new StringDownloadHandler();
+        Assertions.assertEquals(0L, dut.getContentLength());
+        dut.setContentLength(42L);
+        Assertions.assertEquals(42L, dut.getContentLength());
+    }
+
 }

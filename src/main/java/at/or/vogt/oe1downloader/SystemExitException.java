@@ -13,22 +13,22 @@ public class SystemExitException extends Exception {
 
     /**
      * Constructor.
-     * 
+     *
      * @param exitCode exit code
-     * @param message message for the exception
+     * @param message  message for the exception
      */
     public SystemExitException(final int exitCode, final String message) {
-	super(message);
-	this.exitCode = exitCode;
+        super(message);
+        this.exitCode = exitCode;
     }
 
     /**
      * Get the exitCode.
-     * 
+     *
      * @return the exitCode
      */
     public int getExitCode() {
-	return exitCode;
+        return exitCode;
     }
 
 }

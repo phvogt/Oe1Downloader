@@ -8,15 +8,16 @@ import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import at.or.vogt.oe1downloader.TestParameters;
-import at.or.vogt.oe1downloader.config.Configuration;
-import at.or.vogt.oe1downloader.config.ConfigurationParameter;
+import at.or.vogt.oe1downloader.Oe1Exception;
+import at.or.vogt.oe1downloader.config.AppConfig;
+import at.or.vogt.oe1downloader.config.TestConfig;
+import at.or.vogt.oe1downloader.download.DownloadHandler;
 import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.FileDownloadService;
 import at.or.vogt.oe1downloader.download.HttpClientFactory;
 import at.or.vogt.oe1downloader.download.StringDownloadHandler;
-import at.or.vogt.oe1downloader.json.bean.Broadcast;
-import at.or.vogt.oe1downloader.json.bean.Program;
+import at.or.vogt.oe1downloader.json.bean.BroadcastSummary;
+import at.or.vogt.oe1downloader.json.bean.ProgramDay;
 
 /**
  * Test for {@link at.or.vogt.oe1downloader.json.JsonGetter}.
@@ -32,44 +33,83 @@ class JsonGetterTest {
      * @throws Exception if an error occurs
      */
     @Test
-    void testGetProgram() throws Exception {
+    void testGetProgram() throws Oe1Exception {
 
         final String methodname = "testGetProgram(): ";
         logger.info("{}start", methodname);
 
-        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory());
-        final JsonGetter dut = new JsonGetter(testDownloadService);
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
 
-        final List<Program> result = dut.getProgram("src/test/resources/program/program_20200106.json");
+        final List<ProgramDay> result = dut.getProgram("src/test/resources/program/program_20200106.json");
 
         logger.info("{}result = {}", methodname, result);
         Assertions.assertNotNull(result);
-        result.forEach(p -> p.getBroadcasts().forEach(b -> logger.info(" broadcast = {}", b.toString())));
+        result.forEach(p -> p.broadcasts().forEach(b -> logger.info(" broadcast = {}", b.toString())));
         Assertions.assertEquals(1, result.size());
     }
 
     @Test
-    void testGetBroadcast() {
+    void testGetBroadcast() throws Oe1Exception {
         final String methodname = "testGetBroadcast(): ";
         logger.info("{}start", methodname);
 
-        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory());
-        final JsonGetter dut = new JsonGetter(testDownloadService);
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
 
-        final Broadcast result = dut.getBroadcast("src/test/resources/broadcast/broadcast_20200106.json");
+        final BroadcastSummary result = dut.getBroadcast("src/test/resources/broadcast/broadcast_20200106.json");
 
         logger.info("{}result = {}", methodname, result);
         Assertions.assertNotNull(result);
     }
 
     @Test
-    void testDumpJson() {
+    void testGetProgramMalformedJsonThrows() throws Oe1Exception {
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
+
+        // The empty fixture downloads fine but cannot be parsed.
+        Assertions.assertThrows(Oe1JsonParseException.class,
+                () -> dut.getProgram("src/test/resources/broadcast/broadcast_20200107_no_broadcast.json"));
+    }
+
+    @Test
+    void testGetBroadcastMalformedJsonThrows() throws Oe1Exception {
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
+
+        Assertions.assertThrows(Oe1JsonParseException.class,
+                () -> dut.getBroadcast("src/test/resources/broadcast/broadcast_20200107_no_broadcast.json"));
+    }
+
+    @Test
+    void testGetProgramDownloadFailureThrows() throws Oe1Exception {
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService failingService = new DownloadService(new HttpClientFactory(), config) {
+            @Override
+            public boolean download(final String url, final DownloadHandler handler) {
+                return false;
+            }
+        };
+        final JsonGetter dut = new JsonGetter(failingService, config);
+
+        final Oe1Exception exception = Assertions.assertThrows(Oe1Exception.class,
+                () -> dut.getProgram("https://example.test/program.json"));
+        Assertions.assertEquals("could not download the url https://example.test/program.json", exception.getMessage());
+    }
+
+    @Test
+    void testDumpJson() throws Oe1Exception {
         final String methodname = "testDumpJson(): ";
         logger.info("{}start", methodname);
 
-        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory());
-        final JsonGetter dut = new JsonGetter(testDownloadService);
-        Configuration.setConfigFilename(TestParameters.TEST_CONFIG_FILENAME);
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
 
         final String json = "{\"test\": \"1\"}";
 
@@ -80,18 +120,16 @@ class JsonGetterTest {
     }
 
     @Test
-    void testDumpRealJson() {
+    void testDumpRealJson() throws Oe1Exception {
         final String methodname = "testDumpRealJson(): ";
         logger.info("{}start", methodname);
 
-        final DownloadService testDownloadService = new DownloadService(new HttpClientFactory());
-        Configuration.setConfigFilename(TestParameters.TEST_CONFIG_FILENAME);
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new DownloadService(new HttpClientFactory(), config);
 
-        final JsonGetter dut = new JsonGetter(testDownloadService);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
         final StringDownloadHandler handler = new StringDownloadHandler();
-        final boolean successfulDownload = testDownloadService
-                .download(Configuration.getConfiguration().getProperty(ConfigurationParameter.JSON_BROADCASTS_URL),
-                        handler);
+        final boolean successfulDownload = testDownloadService.download(config.jsonUrl().toString(), handler);
         if (!successfulDownload) {
             Assertions.fail("should be successful!");
         }
@@ -101,11 +139,13 @@ class JsonGetterTest {
     }
 
     @Test
-    void testEscapeFilename() {
+    void testEscapeFilename() throws Oe1Exception {
         final String methodname = "testEscapeFilename(): ";
         logger.info("{}start", methodname);
 
-        final JsonGetter dut = new JsonGetter(null);
+        final AppConfig config = TestConfig.testConfig();
+        final DownloadService testDownloadService = new FileDownloadService(new HttpClientFactory(), config);
+        final JsonGetter dut = new JsonGetter(testDownloadService, config);
 
         Assertions.assertEquals("program.json", dut.escapeFilename("program.json"));
         Assertions

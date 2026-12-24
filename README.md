@@ -22,8 +22,8 @@ mvn clean package
 </pre>
 1. go to / create the target directory
 1. create a sub directory named `conf` containing
-    * the file [conf/config.properties](conf/config.properties)
-    * and the file [conf/log4j.properties](conf/log4j.properties)
+    * [conf/config.properties](conf/config.properties)
+    * [conf/logback.xml](conf/logback.xml)
 1. configure the rules in `conf/config.properties` and the other settings
 1. copy the file from the source folder `target/Oe1Downloader-1.0.0-jar-with-dependencies.jar` to the target 
 directory

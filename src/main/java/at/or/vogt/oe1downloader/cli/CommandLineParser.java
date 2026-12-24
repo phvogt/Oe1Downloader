@@ -22,7 +22,7 @@ public class CommandLineParser {
     /** Logger. */
     private final Logger logger = LoggerFactory.getLogger(CommandLineParser.class);
 
-    /** command line options */
+    /** command line options. */
     private final Options cliOptions;
 
     /** parsed command line. */
@@ -75,7 +75,7 @@ public class CommandLineParser {
     }
 
     /**
-     * Gets the target directory on the command line or null
+     * Gets the target directory on the command line or null.
      *
      * @return target directory or null
      */

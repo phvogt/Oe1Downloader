@@ -1,15 +1,26 @@
 package at.or.vogt.oe1downloader.json.bean;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 import org.jsoup.Jsoup;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import at.or.vogt.oe1downloader.json.DateParser;
 
 /**
- * Represents a Show.
+ * A broadcast mapped to the fields the rules and the downloader actually use.
+ *
+ * <p>Instances are only created through {@link #from(BroadcastSummary)}, which
+ * returns {@link Optional#empty()} for broadcasts that cannot be used (missing
+ * id, missing or malformed dates) instead of throwing, so one bad entry in the
+ * program guide does not abort the whole run.
  */
 public class Show {
+
+    /** Logger. */
+    private static final Logger LOGGER = LoggerFactory.getLogger(Show.class);
 
     /** ID. */
     private final long id;
@@ -35,15 +46,63 @@ public class Show {
     private final LocalDateTime niceTime;
 
     /**
-     * Constructor.
-     * @param b the broadcast
+     * Maps a broadcast to a {@link Show}, or returns {@link Optional#empty()}
+     * if the broadcast is unusable: {@code null}, no id, or a missing/malformed
+     * date. The dates that drive matching and file naming
+     * ({@code scheduledStart}, {@code scheduledEnd}, {@code niceTime}) are
+     * required; {@code start} and {@code end} are best-effort and may be
+     * {@code null}.
+     *
+     * @param broadcast the broadcast to map, may be {@code null}
+     * @return the mapped show, or empty if the broadcast cannot be used
      */
-    public Show(final Broadcast b) {
-        this(b.getId(), b.getHref(), b.getProgramTitle(), b.getTitle(), "" + b.getBroadcastDay(),
-                b.getSubtitle() == null ? null : Jsoup.parse(b.getSubtitle()).text(),
-                DateParser.parseISO(b.getScheduledStartISO()), DateParser.parseISO(b.getScheduledEndISO()),
-                DateParser.parseISO(b.getStartISO()), DateParser.parseISO(b.getEndISO()),
-                DateParser.parseISO(b.getNiceTimeISO()));
+    public static Optional<Show> from(final BroadcastSummary broadcast) {
+        if (broadcast == null) {
+            return Optional.empty();
+        }
+        if (broadcast.id() == null) {
+            LOGGER.warn("skipping broadcast without id: {}", broadcast);
+            return Optional.empty();
+        }
+        final Optional<LocalDateTime> scheduledStart = parseRequired(broadcast.scheduledStartISO(), broadcast);
+        final Optional<LocalDateTime> scheduledEnd = parseRequired(broadcast.scheduledEndISO(), broadcast);
+        final Optional<LocalDateTime> niceTime = parseRequired(broadcast.niceTimeISO(), broadcast);
+        if (scheduledStart.isEmpty() || scheduledEnd.isEmpty() || niceTime.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new Show(broadcast.id(), broadcast.href(),
+                broadcast.programTitle() == null ? "" : broadcast.programTitle(), broadcast.title(),
+                broadcast.broadcastDay() == null ? null : "" + broadcast.broadcastDay(),
+                broadcast.subtitle() == null ? null : Jsoup.parse(broadcast.subtitle()).text(),
+                scheduledStart.get(), scheduledEnd.get(), parseOptional(broadcast.startISO()).orElse(null),
+                parseOptional(broadcast.endISO()).orElse(null), niceTime.get()));
+    }
+
+    /**
+     * Parses a required ISO date, logging and returning {@link Optional#empty()}
+     * when it is missing or malformed.
+     *
+     * @param isodate   ISO date, may be {@code null}
+     * @param broadcast broadcast the date belongs to, for logging
+     * @return parsed date, or empty if missing or malformed
+     */
+    private static Optional<LocalDateTime> parseRequired(final String isodate, final BroadcastSummary broadcast) {
+        final Optional<LocalDateTime> result = DateParser.parseISO(isodate);
+        if (result.isEmpty()) {
+            LOGGER.warn("skipping broadcast {}: missing or malformed date {}", broadcast.id(), isodate);
+        }
+        return result;
+    }
+
+    /**
+     * Parses a best-effort ISO date, returning {@link Optional#empty()} when it
+     * is missing or malformed instead of failing the whole broadcast.
+     *
+     * @param isodate ISO date, may be {@code null}
+     * @return parsed date, or empty if missing or malformed
+     */
+    private static Optional<LocalDateTime> parseOptional(final String isodate) {
+        return DateParser.parseISO(isodate);
     }
 
     /**
@@ -60,6 +119,7 @@ public class Show {
      * @param end            end
      * @param niceTime       niceTime
      */
+    @SuppressWarnings("checkstyle:ParameterNumber")
     public Show(final long id, final String href, final String programTitle, final String title, final String day,
             final String subtitle, final LocalDateTime scheduledStart, final LocalDateTime scheduledEnd,
             final LocalDateTime start, final LocalDateTime end, final LocalDateTime niceTime) {

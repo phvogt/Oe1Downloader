@@ -32,4 +32,21 @@ class RuleVOTest {
 
     }
 
+    /**
+     * Tests that the constructor rejects a negative start index.
+     */
+    @Test
+    void testConstructorRejectsNegativeStartIndex() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new RuleVO("name", "title", "", -1, "postfix"));
+    }
+
+    /**
+     * Tests that the constructor rejects a blank postfix.
+     */
+    @Test
+    void testConstructorRejectsBlankPostfix() {
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new RuleVO("name", "title", "", 0, " "));
+        Assertions.assertThrows(IllegalArgumentException.class, () -> new RuleVO("name", "title", "", 0, null));
+    }
+
 }
