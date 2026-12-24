@@ -19,9 +19,8 @@ import org.mockito.Mockito;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import at.or.vogt.oe1downloader.json.DateParser;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Test for downloading MP3.
