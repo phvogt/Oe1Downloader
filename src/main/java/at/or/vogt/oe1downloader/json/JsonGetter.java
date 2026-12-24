@@ -2,7 +2,6 @@ package at.or.vogt.oe1downloader.json;
 
 import java.io.File;
 import java.io.FileWriter;
-import java.io.IOException;
 import java.net.URI;
 import java.util.List;
 
@@ -11,9 +10,6 @@ import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import at.or.vogt.oe1downloader.EventLogger;
 import at.or.vogt.oe1downloader.config.Configuration;
 import at.or.vogt.oe1downloader.config.ConfigurationParameter;
@@ -21,6 +17,9 @@ import at.or.vogt.oe1downloader.download.DownloadService;
 import at.or.vogt.oe1downloader.download.StringDownloadHandler;
 import at.or.vogt.oe1downloader.json.bean.Broadcast;
 import at.or.vogt.oe1downloader.json.bean.Program;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * Gets the JSONs.
@@ -115,7 +114,7 @@ public class JsonGetter {
         final ObjectMapper om = new ObjectMapper();
         try {
             return om.readValue(json, tr);
-        } catch (final IOException e) {
+        } catch (final JacksonException e) {
             throw new Oe1JsonParseException("error parsing json", e);
         }
 
