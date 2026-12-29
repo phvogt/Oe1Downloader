@@ -9,7 +9,7 @@ import java.util.Arrays;
 
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
 import org.junit.jupiter.api.Assertions;
@@ -46,7 +46,9 @@ class DownloadServiceTest {
         final boolean result = dut.download("src/test/resources/broadcast/broadcast_20200106.json", handler);
 
         Assertions.assertTrue(result);
-        Assertions.assertNotNull(handler.getResult());
+        Assertions.assertEquals(new File("src/test/resources/broadcast/broadcast_20200106.json").length(),
+                handler.getContentLength());
+        Assertions.assertFalse(handler.getResult().isEmpty());
         logger.info("{}result = {}", methodname, handler.getResult());
     }
 
@@ -60,14 +62,23 @@ class DownloadServiceTest {
         logger.info("{}start", methodname);
 
         final StringDownloadHandler handler = new StringDownloadHandler();
-        final DownloadService dut = new DownloadService(
-                new FileHttpClientFactoryConnectionReset("src/test/resources/broadcast/broadcast_20200106.json"));
+        final DownloadService dut = new DownloadService(new FileHttpClientFactoryConnectionReset());
 
         final boolean result = dut.download("src/test/resources/broadcast/broadcast_20200106.json", handler);
 
         Assertions.assertFalse(result);
         Assertions.assertEquals("", handler.getResult());
         logger.info("{}result = {}", methodname, handler.getResult());
+    }
+
+    @Test
+    void testDownloadWithHandlerConnectionResetWhileResuming() {
+        final DownloadHandler handler = Mockito.mock(DownloadHandler.class);
+        Mockito.when(handler.getBytesDownloaded()).thenReturn(12L);
+        final DownloadService dut = new DownloadService(new FileHttpClientFactoryConnectionReset());
+
+        Assertions.assertFalse(dut.download("https://example.invalid/partial?test=1", handler));
+        Mockito.verify(handler, Mockito.never()).handleDownload(Mockito.any());
     }
 
     /**
@@ -256,7 +267,7 @@ class DownloadServiceTest {
         logger.info("{}start", methodname);
 
         final DownloadService dut = new DownloadService(new HttpClientFactory());
-        final CloseableHttpResponse response = Mockito.mock(CloseableHttpResponse.class);
+        final ClassicHttpResponse response = Mockito.mock(ClassicHttpResponse.class);
         final HttpEntity entity = Mockito.mock(HttpEntity.class);
 
         final Header[] headers = new Header[1];

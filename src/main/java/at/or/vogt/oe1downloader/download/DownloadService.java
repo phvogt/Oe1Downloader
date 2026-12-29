@@ -18,10 +18,9 @@ import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.math.NumberUtils;
 import org.apache.hc.client5.http.classic.methods.HttpGet;
 import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
-import org.apache.hc.client5.http.impl.classic.CloseableHttpResponse;
+import org.apache.hc.core5.http.ClassicHttpResponse;
 import org.apache.hc.core5.http.Header;
 import org.apache.hc.core5.http.HttpEntity;
-import org.apache.hc.core5.http.io.entity.EntityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -261,27 +260,28 @@ public class DownloadService {
                     EVENTLOGGER.info("try {}: Continuing {} on position {}", retries, url, startPosition);
                 }
 
-                try (final CloseableHttpResponse response = httpclient.execute(httpGet)) {
-                    logger.info(methodname + "try {}: url = {} statuscode = {}", retries, url, response.getCode());
-                    final HttpEntity entity = response.getEntity();
-                    if (logger.isDebugEnabled()) {
-                        debugHeaders(response, entity);
-                    }
+                final int attempt = retries;
+                try {
+                    result = httpclient.execute(httpGet, response -> {
+                        logger.info(methodname + "try {}: url = {} statuscode = {}", attempt, url, response.getCode());
+                        final HttpEntity entity = response.getEntity();
+                        if (logger.isDebugEnabled()) {
+                            debugHeaders(response, entity);
+                        }
 
-                    handler.setContentLength(entity.getContentLength());
-
-                    try (final InputStream in = entity.getContent()) {
-                        handler.handleDownload(in);
-                        result = handler.successful();
-                    } finally {
-                        bytesDownloaded = handler.getBytesDownloaded();
-                    }
-                    EntityUtils.consume(entity);
+                        handler.setContentLength(entity.getContentLength());
+                        try (final InputStream in = entity.getContent()) {
+                            handler.handleDownload(in);
+                            return handler.successful();
+                        }
+                    });
                 } catch (final IOException e) {
                     final String message = "try " + retries + ": error downloading from url = " + url
-                            + " bytes downloaded = " + bytesDownloaded;
+                            + " bytes downloaded = " + handler.getBytesDownloaded();
                     logger.error(message, e);
                     EVENTLOGGER.error(message);
+                } finally {
+                    bytesDownloaded = handler.getBytesDownloaded();
                 }
             } catch (final IOException e) {
                 final String message = "try " + retries + ":error instantiating downloader for url = " + url;
@@ -293,9 +293,8 @@ public class DownloadService {
                 result = percentageForSuccessReached(handler);
             }
 
-            // only increase the retries if we could not download anything.
-            // Otherwise we try to resume
-            if (!result && (bytesDownloaded == 0)) {
+            // An existing partial download is not progress on this attempt.
+            if (!result && (bytesDownloaded <= startPosition)) {
                 ++retries;
             }
         }
@@ -335,7 +334,7 @@ public class DownloadService {
      * @param response response
      * @param entity   entity
      */
-    void debugHeaders(final CloseableHttpResponse response, final HttpEntity entity) {
+    void debugHeaders(final ClassicHttpResponse response, final HttpEntity entity) {
         final String methodname = "debugHeaders(): ";
         logger.info("{}start", methodname);
 
